@@ -1,5 +1,15 @@
-# Construye y publica las cuatro imágenes propias en GitHub Container Registry.
+# Construye y publica las imágenes propias en GitHub Container Registry.
 # No hace falta configurar ningún secreto: GITHUB_TOKEN basta.
+#
+# Las cuatro primeras filas de la matriz son las del libro de Kubernetes, y
+# llevan además `latest`. El resto son las versiones que pide el libro de
+# GitOps: la 2.2.x de `api` con su migración 0007, la 2.2.0-malo que devuelve
+# un 10 % de errores, y una `web` 1.5.0 con vulnerabilidades a propósito.
+#
+# Cada etiqueta se construye UNA vez. Si ya está en ghcr, se salta: volver a
+# construirla cambiaría su digest, y el repositorio de GitOps fija las imágenes
+# por digest. Para reconstruir una a propósito (una base nueva, un arreglo que
+# no merece versión), lánzalo a mano con `forzar`, p. ej. «api:2.1.0».
 name: imágenes
 
 on:
@@ -7,6 +17,11 @@ on:
     branches: [main]
     paths: ["docker/**", ".github/workflows/imagenes.yaml"]
   workflow_dispatch:
+    inputs:
+      forzar:
+        description: "pieza:versión que se reconstruyen aunque ya existan, separadas por espacios"
+        required: false
+        default: ""
 
 jobs:
   construir:
@@ -15,16 +30,47 @@ jobs:
       contents: read
       packages: write
     strategy:
+      fail-fast: false
       matrix:
         include:
+          # El libro de Kubernetes
           - pieza: web
             version: "1.4.2"
+            latest: true
           - pieza: api
             version: "2.1.0"
+            latest: true
+            args: |
+              ESQUEMA=6
           - pieza: reports
             version: "1.0.3"
+            latest: true
           - pieza: holgazan
             version: "0.9.0"
+            latest: true
+          # El libro de GitOps
+          - pieza: api
+            version: "2.2.0"
+            args: |
+              ESQUEMA=7
+          - pieza: api
+            version: "2.2.0-malo"
+            args: |
+              ESQUEMA=7
+              TASA_ERRORES=0.10
+          - pieza: api
+            version: "2.2.1"
+            args: |
+              ESQUEMA=7
+          - pieza: api
+            version: "2.2.2"
+            args: |
+              ESQUEMA=7
+          - pieza: web
+            version: "1.5.0"
+            dockerfile: docker/web/con-cve/Dockerfile
+    env:
+      IMAGEN: ghcr.io/${{ github.repository_owner }}/tienda-${{ matrix.pieza }}
     steps:
       - uses: actions/checkout@v7
 
@@ -34,10 +80,32 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: ¿Ya está publicada?
+        id: falta
+        env:
+          ETIQUETA: ${{ matrix.pieza }}:${{ matrix.version }}
+          FORZAR: ${{ inputs.forzar }}
+        run: |
+          if [[ " ${FORZAR} " == *" ${ETIQUETA} "* ]]; then
+            echo "${ETIQUETA}: se reconstruye porque está en «forzar»"
+            echo "construir=si" >> "$GITHUB_OUTPUT"
+          elif docker buildx imagetools inspect "${IMAGEN}:${{ matrix.version }}" > /dev/null 2>&1; then
+            echo "${ETIQUETA}: ya está en ghcr, no se toca"
+            echo "construir=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "${ETIQUETA}: no existe, se construye"
+            echo "construir=si" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: docker/build-push-action@v7
+        if: steps.falta.outputs.construir == 'si'
         with:
           context: ./docker/${{ matrix.pieza }}
+          file: ${{ matrix.dockerfile || format('./docker/{0}/Dockerfile', matrix.pieza) }}
           push: true
+          build-args: |
+            APP_VERSION=${{ matrix.version }}
+            ${{ matrix.args }}
           tags: |
-            ghcr.io/${{ github.repository_owner }}/tienda-${{ matrix.pieza }}:${{ matrix.version }}
-            ghcr.io/${{ github.repository_owner }}/tienda-${{ matrix.pieza }}:latest
+            ${{ env.IMAGEN }}:${{ matrix.version }}
+            ${{ matrix.latest && format('{0}:latest', env.IMAGEN) || '' }}
