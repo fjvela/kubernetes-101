@@ -50,8 +50,8 @@ spec:
       {{- end }}
       securityContext:
         runAsNonRoot: true
-        runAsUser: 30001
-        runAsGroup: 30001
+        runAsUser: 10001
+        runAsGroup: 10001
       volumes:
         - name: tmp
           emptyDir: {}
@@ -97,8 +97,9 @@ spec:
             httpGet: { path: /readyz, port: http }
             periodSeconds: 5
           # Con readOnlyRootFilesystem el proceso no puede escribir en ningún
-          # sitio salvo donde le montes un volumen. Python usa /tmp, así que sin
-          # este emptyDir el contenedor arranca y falla al primer fichero temporal.
+          # sitio salvo donde le montes un volumen. El binario de `api` no
+          # escribe nada, pero `/tmp` es donde cualquier programa espera poder
+          # hacerlo: el emptyDir es barato y evita una sorpresa el día que cambie.
           volumeMounts:
             - name: tmp
               mountPath: /tmp

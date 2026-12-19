@@ -51,8 +51,8 @@ spec:
       serviceAccountName: api-sa
       securityContext:
         runAsNonRoot: true
-        runAsUser: 30001
-        runAsGroup: 30001
+        runAsUser: 10001
+        runAsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
       volumes:
