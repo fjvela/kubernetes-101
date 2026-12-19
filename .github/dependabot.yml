@@ -38,11 +38,23 @@ updates:
       imagenes-base:
         patterns: ["*"]
 
-  # psycopg, la única dependencia de Python del repositorio.
+  # psycopg, la única dependencia de Python del repositorio (la usa `reports`).
   - package-ecosystem: pip
-    directory: /docker/api
+    directory: /docker/reports
     schedule:
       interval: monthly
     labels: ["dependencias"]
     commit-message:
       prefix: "python"
+
+  # pgx y lo que arrastra: las dependencias de Go de `api`.
+  - package-ecosystem: gomod
+    directory: /docker/api
+    schedule:
+      interval: monthly
+    labels: ["dependencias"]
+    commit-message:
+      prefix: "go"
+    groups:
+      modulos-go:
+        patterns: ["*"]

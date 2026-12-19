@@ -37,9 +37,12 @@ importa: escucha en el 8080 y corre como usuario sin privilegios, que es lo que
 pide el `securityContext` del libro. Con la imagen oficial, que quiere el puerto
 80 y arranca como root, ese Deployment no levanta.
 
-**`api`** es Python con la librería estándar y `psycopg`. Habla con Redis
-implementando el protocolo a mano (son treinta líneas) para no arrastrar otra
-dependencia. Expone:
+**`api`** está escrita en Go y se construye con el Dockerfile del capítulo de
+Contenedores: dos stages, el segundo sobre `distroless/static`, sin shell y
+con el usuario 10001. La única dependencia es `pgx`, el driver de PostgreSQL.
+Con Redis habla implementando el protocolo a mano (son cuarenta líneas) para
+no arrastrar otra. Al no haber shell, `kubectl exec` no abre nada: para mirar
+dentro está `kubectl debug`. Expone:
 
 | Ruta | Para qué |
 |---|---|
@@ -78,16 +81,17 @@ argumentos de construcción distintos, y las publica el mismo workflow
 
 Lo que añaden a `api` no cambia nada de lo que usa este libro:
 
-- **`migrate up`**, la herramienta de migraciones (`app/migrar.py`). Aplica los
-  ficheros de `app/migrations/` que la imagen trae y apunta la versión en
-  `schema_migrations`. Es idempotente, espera a un bloqueo de PostgreSQL si
-  otra ejecución está a la vez, y se niega a seguir si la base va por delante
-  de lo que la imagen conoce. Sin migraciones, `api` crea su tabla `productos`
-  al arrancar, como siempre.
+- **`migrate up`**, la herramienta de migraciones (`api migrate up`, en
+  `cmd/api/migrate.go`). Aplica los ficheros de `migrations/` que la imagen
+  lleva dentro del binario y apunta la versión en `schema_migrations`. Es
+  idempotente, espera a un bloqueo de PostgreSQL si otra ejecución está a la
+  vez, y se niega a seguir si la base va por delante de lo que la imagen
+  conoce. Sin migraciones, `api` crea su tabla `productos` al arrancar, como
+  siempre.
 - **`http_requests_total`** en `/metrics`, con las etiquetas `method`, `path`
   y `code`, sin contar las probes ni `/metrics`. Los contadores de siempre
   siguen ahí.
-- **Un pool de conexiones** (`psycopg-pool`). `/readyz` sigue diciendo que no
+- **Un pool de conexiones** (`pgxpool`). `/readyz` sigue diciendo que no
   en cuanto la base de datos deja de contestar.
 - **`/api/clientes`**, `GET ?email=` y `POST {"email": "..."}`. Necesita las
   migraciones. Sin ellas contesta 503 y dice qué falta.

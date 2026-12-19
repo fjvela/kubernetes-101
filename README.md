@@ -311,9 +311,9 @@ Cuatro son propias y se construyen aquí:
 | Imagen | Base | Qué hace |
 |---|---|---|
 | `web` | `nginx-unprivileged:alpine` | Sirve la página y hace proxy a `/api/` |
-| `api` | `python:3.12-alpine` | HTTP en Python, habla con PostgreSQL y Redis |
-| `reports` | `python:3.12-alpine` | Genera el CSV del informe |
-| `holgazan` | `python:3.12-alpine` | Duerme. Ese es todo su trabajo. |
+| `api` | `golang:1.27.5` → `distroless/static` | HTTP en Go, habla con PostgreSQL y Redis. El Dockerfile es el del capítulo de Contenedores, UID 10001 |
+| `reports` | `python:3.14-alpine` | Genera el CSV del informe |
+| `holgazan` | `python:3.14-alpine` | Duerme. Ese es todo su trabajo. |
 
 Tres son públicas y se usan tal cual: `postgres:16-alpine`, `redis:7-alpine` y
 `fluent/fluent-bit:3.0`.
